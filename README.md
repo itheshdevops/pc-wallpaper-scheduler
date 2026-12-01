@@ -13,5 +13,7 @@ schedules.json — Saved schedule entries and status (pending, applied, failed).
 uploads/ — Uploaded image files (consider adding uploads/ and schedules.json to .gitignore if you do not want local test files tracked).
 
 **How to run it:**
+
 pip install fastapi uvicorn python-multipart
+
 uvicorn app:app --host 127.0.0.1 --port 8000 --reload

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PC Wallpaper Scheduler</title>
+  <style>
+    body {
+      font-family: Segoe UI, Arial, sans-serif;
+      max-width: 820px;
+      margin: 40px auto;
+      padding: 0 16px;
+      background: #f4f6f9;
+      color: #1e293b;
+    }
+    .card {
+      background: #ffffff;
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+    .form-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: end;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      font-size: 14px;
+      font-weight: 600;
+      gap: 6px;
+    }
+    input, button {
+      padding: 9px 12px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      font-size: 14px;
+    }
+    button {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover { background: #1d4ed8; }
+    button.secondary { background: #0f766e; }
+    button.danger { background: #dc2626; }
+    .item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .item:last-child { border-bottom: none; }
+    .thumb {
+      width: 84px;
+      height: 48px;
+      object-fit: cover;
+      border-radius: 6px;
+      background: #e2e8f0;
+    }
+    .meta { flex: 1; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #e2e8f0;
+    }
+    .badge.pending { background: #fef3c7; color: #92400e; }
+    .badge.applied { background: #dcfce7; color: #166534; }
+    .badge.failed { background: #fee2e2; color: #991b1b; }
+    .actions { display: flex; gap: 8px; }
+  </style>
+</head>
+<body>
+  <h1>PC Wallpaper Scheduler</h1>
+
+  <div class="card">
+    <h2>Upload & Schedule Wallpaper</h2>
+    <form id="scheduleForm" class="form-row">
+      <label>
+        Wallpaper Image
+        <input type="file" id="wallpaperInput" accept=".jpg,.jpeg,.png,.bmp" required />
+      </label>
+      <label>
+        Schedule Date & Time
+        <input type="datetime-local" id="runAtInput" required />
+      </label>
+      <button type="submit">Schedule Wallpaper</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Scheduled Wallpapers</h2>
+    <div id="scheduleList">Loading...</div>
+  </div>
+
+  <script>
+    const form = document.getElementById("scheduleForm");
+    const wallpaperInput = document.getElementById("wallpaperInput");
+    const runAtInput = document.getElementById("runAtInput");
+    const listEl = document.getElementById("scheduleList");
+
+    // Default picker to 1 minute from now
+    const now = new Date(Date.now() + 60 * 1000);
+    now.setSeconds(0, 0);
+    runAtInput.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16);
+
+    async function loadSchedules() {
+      const res = await fetch("/api/schedules");
+      const items = await res.json();
+      if (!items.length) {
+        listEl.innerHTML = "<p>No wallpapers scheduled yet.</p>";
+        return;
+      }
+      listEl.innerHTML = items.map(item => `
+        <div class="item">
+          <img class="thumb" src="${item.url}" alt="${item.original_name}" />
+          <div class="meta">
+            <div><strong>${item.original_name}</strong></div>
+            <div>Scheduled for: <code>${item.run_at.replace("T", " ")}</code></div>
+            <span class="badge ${item.status}">${item.status.toUpperCase()}</span>
+          </div>
+          <div class="actions">
+            <button class="secondary" onclick="applyNow('${item.id}')">Apply Now</button>
+            <button class="danger" onclick="removeItem('${item.id}')">Delete</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const file = wallpaperInput.files[0];
+      if (!file || !runAtInput.value) return;
+
+      const fd = new FormData();
+      fd.append("wallpaper", file);
+      fd.append("run_at", runAtInput.value);
+
+      const res = await fetch("/api/schedules", { method: "POST", body: fd });
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.detail || "Failed to schedule wallpaper");
+        return;
+      }
+      wallpaperInput.value = "";
+      await loadSchedules();
+    });
+
+    async function applyNow(id) {
+      await fetch(`/api/schedules/${id}/apply-now`, { method: "POST" });
+      await loadSchedules();
+    }
+
+    async function removeItem(id) {
+      await fetch(`/api/schedules/${id}`, { method: "DELETE" });
+      await loadSchedules();
+    }
+
+    loadSchedules();
+    setInterval(loadSchedules, 5000);
+  </script>
+</body>
+</html>
